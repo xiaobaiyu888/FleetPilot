@@ -23,11 +23,27 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: 环境信息
+        run: |
+          mvn -v
+          java -version
+
+      # 用 working-directory 而不是 -f：与本地验证过的构建方式完全一致，
+      # 某些插件对 basedir / 工作目录敏感，-f 与 cd 进去并不总是等价。
       - name: 单元测试
-        run: mvn -B -f control-plane/pom.xml test
+        working-directory: control-plane
+        run: mvn -B test
 
       - name: 合规自检（真实地址 / 凭据 / 非仿真端口）
         run: python3 scripts/check_no_secrets.py
+
+      - name: 失败时归档测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: control-plane/target/surefire-reports/
+          if-no-files-found: ignore
 
   eval:
     name: 起栈跑 10 场景评测（规则模式，无需 API Key）
@@ -43,7 +59,8 @@ jobs:
           cache: maven
 
       - name: 构建控制面 jar
-        run: mvn -B -f control-plane/pom.xml -DskipTests package
+        working-directory: control-plane
+        run: mvn -B -DskipTests package
 
       - name: 启动仿真集群（8 容器）
         run: docker compose up -d --build
