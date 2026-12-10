@@ -23,6 +23,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -121,11 +122,18 @@ public class SecurityConfig {
                         .logoutUrl("/logout")
                         .logoutSuccessUrl("/login.html?logout")
                         .permitAll())
-                .httpBasic(basic -> {
-                })
+                // Basic 认证失败必须回 401：不指定时它会复用 formLogin 的入口点，
+                // 脚本收到 302 + 登录页 HTML，误以为是接口不存在。
+                .httpBasic(basic -> basic
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 // 按 Accept 分流：浏览器跳登录页，脚本拿 401
                 // （同时启用 formLogin 与 httpBasic 时，默认入口会统一返回 401，浏览器就打不开控制台）
                 .exceptionHandling(ex -> ex
+                        // /api/** 一律 401：脚本默认 Accept: */*，若走页面分支会拿到 302 + HTML，
+                        // 调用方无法区分「未登录」和「接口不存在」。
+                        .defaultAuthenticationEntryPointFor(
+                                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                                new AntPathRequestMatcher("/api/**"))
                         .defaultAuthenticationEntryPointFor(
                                 new LoginUrlAuthenticationEntryPoint("/login.html"),
                                 new MediaTypeRequestMatcher(MediaType.TEXT_HTML))
