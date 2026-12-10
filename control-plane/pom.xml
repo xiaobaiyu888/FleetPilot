@@ -32,6 +32,12 @@
       <artifactId>spring-boot-starter-jdbc</artifactId>
     </dependency>
 
+    <!-- M4：控制台与 API 的认证。单用户即可，不引数据库用户表 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+
     <!-- SQLite：V1 单机够用，M2 视并发再换 PG -->
     <dependency>
       <groupId>org.xerial</groupId>

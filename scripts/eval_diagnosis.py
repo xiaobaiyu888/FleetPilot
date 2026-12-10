@@ -23,6 +23,7 @@ M3 诊断评测脚本
 """
 
 import argparse
+import base64
 import json
 import os
 import sys
@@ -35,6 +36,20 @@ BASE = os.environ.get("FLEET_BASE", "http://127.0.0.1:8080").rstrip("/")
 SIM = os.environ.get("FLEET_SIM", "http://127.0.0.1:18080").rstrip("/")
 API = BASE + "/api/v1"
 
+# 控制面开启认证后（M4），脚本用 Basic 认证访问 API。
+# 带 Basic 头的请求后端会跳过 CSRF 校验 —— 浏览器不会自动附带 Basic，不存在 CSRF 面。
+FLEET_USER = os.environ.get("FLEET_USER", "")
+FLEET_PASS = os.environ.get("FLEET_PASS", "")
+
+
+def _headers():
+    headers = {"Content-Type": "application/json"}
+    if FLEET_USER:
+        token = base64.b64encode(
+            ("%s:%s" % (FLEET_USER, FLEET_PASS)).encode("utf-8")).decode("ascii")
+        headers["Authorization"] = "Basic " + token
+    return headers
+
 _ENC = (sys.stdout.encoding or "").lower()
 _ASCII = _ENC not in ("utf-8", "utf8", "cp65001")
 
@@ -45,8 +60,7 @@ def t(zh, en):
 
 def http(method, url, payload=None, timeout=40):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    req = urllib.request.Request(url, data=data, method=method,
-                                 headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(url, data=data, method=method, headers=_headers())
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 

@@ -75,10 +75,15 @@
       font-family: ui-monospace, Consolas, monospace; font-size: 12px; max-height: 320px; overflow: auto;
     }
     .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .topbar h1 { margin: 8px 0; }
   </style>
 </head>
 <body>
-<h1>FleetPilot · 控制台</h1>
+<div class="topbar">
+  <h1>FleetPilot · 控制台</h1>
+  <button id="logout">退出</button>
+</div>
 
 <div class="tabs">
   <div class="tab active" data-tab="nodes">节点</div>
@@ -141,13 +146,37 @@
 </div>
 
 <script>
-  const api = (path, options) => fetch('/api/v1' + path, options)
-    .then(r => r.json().then(body => ({ status: r.status, body })));
+  // CSRF token：先取 cookie，再向 /api/v1/csrf 兜底预取（cookie 被清掉也不会白屏）
+  let csrfToken = (() => {
+    const row = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='));
+    return row ? decodeURIComponent(row.split('=').slice(1).join('=')) : '';
+  })();
+  fetch('/api/v1/csrf').then(r => r.json())
+    .then(d => { if (d && d.token) csrfToken = d.token; })
+    .catch(() => {});
+  const csrf = () => csrfToken;
+
+  const api = (path, options) => fetch('/api/v1' + path, {
+    ...options,
+    headers: { ...(options && options.headers), 'X-XSRF-TOKEN': csrf() }
+  }).then(r => {
+    // session 过期时后端会重定向到登录页，fetch 会拿到 HTML，这里直接跳走
+    if (r.redirected || r.status === 401) {
+      location.href = '/login.html';
+      throw new Error('unauthenticated');
+    }
+    return r.json().then(body => ({ status: r.status, body }));
+  });
 
   const post = (path, payload) => api(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload || {})
+  });
+
+  document.getElementById('logout').addEventListener('click', async () => {
+    await fetch('/logout', { method: 'POST', headers: { 'X-XSRF-TOKEN': csrf() } });
+    location.href = '/login.html?logout';
   });
 
   const esc = (s) => String(s == null ? '' : s)

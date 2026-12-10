@@ -8,7 +8,17 @@ import java.util.List;
  * fleet.* 配置绑定。使用 record + 构造器绑定，配置不可变。
  */
 @ConfigurationProperties(prefix = "fleet")
-public record FleetProperties(Collect collect, Ssh ssh, Nodes nodes, Diagnosis diagnosis) {
+public record FleetProperties(Collect collect, Ssh ssh, Nodes nodes, Diagnosis diagnosis,
+                              Security security) {
+
+    /**
+     * 控制台认证配置。
+     *
+     * @param adminUser     管理员用户名
+     * @param adminPassword 明文密码，启动时用 BCrypt 编码进内存；**只从环境变量注入，不入库**
+     */
+    public record Security(String adminUser, String adminPassword) {
+    }
 
     public record Collect(int concurrency, long nodeTimeoutMs, long pollIntervalMs, boolean pollEnabled) {
     }

@@ -53,6 +53,12 @@ fleet:
       start-index: 7
       base-url: http://127.0.0.1:18080
 
+  # M4 控制台认证：单用户，账号密码只从环境变量注入，不落库
+  security:
+    admin-user: ${FLEET_ADMIN_USER:admin}
+    # 留空会在启动时生成一次性随机密码并打印；docker 部署必须通过 .env 配置
+    admin-password: ${FLEET_ADMIN_PASSWORD:}
+
   # M3 诊断
   diagnosis:
     # auto：有 key 走模型、没 key 用规则；rule：强制规则；deepseek：强制模型

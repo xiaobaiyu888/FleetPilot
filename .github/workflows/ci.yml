@@ -49,6 +49,10 @@ jobs:
     name: 起栈跑 10 场景评测（规则模式，无需 API Key）
     runs-on: ubuntu-latest
     needs: build
+    env:
+      # M4 认证：容器账号 + 脚本用 Basic 认证访问 API
+      FLEET_ADMIN_USER: ci
+      FLEET_ADMIN_PASSWORD: ci-demo-password
     steps:
       - uses: actions/checkout@v4
 
@@ -86,6 +90,8 @@ jobs:
         env:
           FLEET_BASE: http://127.0.0.1:8080
           FLEET_SIM: http://127.0.0.1:18080
+          FLEET_USER: ci
+          FLEET_PASS: ci-demo-password
         run: python3 scripts/eval_diagnosis.py
 
       - name: 失败时导出容器日志
