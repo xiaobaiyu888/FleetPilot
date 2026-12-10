@@ -71,12 +71,16 @@ public class DeepSeekProvider implements DiagnosisProvider {
         // 宁可少发日志，也不让单次请求超预算。
         int charBudget = Math.max(400, (int) (budget * 1.5) - 800);
 
+        // 规则候选既喂给模型参考，也作为报告里的对照假设。
+        // 只给 facts 不给候选时，模型容易把"错误日志多"当根因，而不是"应用挂了导致刷日志"。
+        List<Hypothesis> ruleHypotheses = RuleEngine.evaluate(bundle);
+
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model());
         body.put("messages", List.of(
                 Map.of("role", "system", "content", DeepSeekProtocol.systemPrompt()),
                 Map.of("role", "user", "content",
-                        DeepSeekProtocol.userPrompt(bundle, compressedLog, charBudget))));
+                        DeepSeekProtocol.userPrompt(bundle, compressedLog, charBudget, ruleHypotheses))));
         body.put("temperature", 0.1);
         // 推理模型的 reasoning_tokens 同样占用 max_tokens：
         // 700 在长 prompt 下会被推理吃光，content 变空或 JSON 被截断。
@@ -146,7 +150,7 @@ public class DeepSeekProvider implements DiagnosisProvider {
                 parsed.hypothesis() == null || parsed.hypothesis().isBlank()
                         ? cause.label() : parsed.hypothesis(),
                 parsed.confidence(), parsed.supporting()));
-        for (Hypothesis h : RuleEngine.evaluate(bundle)) {
+        for (Hypothesis h : ruleHypotheses) {
             if (h.rootCause() == cause) {
                 continue;
             }

@@ -109,17 +109,22 @@ class DeepSeekProtocolTest {
     }
 
     @Test
-    @DisplayName("prompt 必含 facts 与节点，日志超预算被截断")
+    @DisplayName("prompt 必含 facts、规则候选与节点，日志超预算被截断")
     void promptContainsFactsAndTruncatesLog() {
         CompressedLog log = new CompressedLog(List.of(), 500, 12, "E".repeat(5000));
+        List<Hypothesis> rules = List.of(
+                Hypothesis.of("H1", RootCause.APP_DOWN, "应用进程未存活", 0.9, List.of("F1", "F2")));
 
-        String user = DeepSeekProtocol.userPrompt(bundle(), log, 300);
+        String user = DeepSeekProtocol.userPrompt(bundle(), log, 300, rules);
 
         assertTrue(user.contains("节点: NODE_04"));
         assertTrue(user.contains("F1 APP_HEALTH=DOWN"));
         assertTrue(user.contains("F2 PORT_LISTENING=false"));
+        // 规则候选必须喂给模型，否则它容易把"错误日志多"当根因
+        assertTrue(user.contains("规则引擎候选"));
+        assertTrue(user.contains("APP_DOWN 0.90"));
         assertTrue(user.contains("[truncated]"));
-        assertTrue(user.length() < 1200, "日志必须按预算截断，实际长度 " + user.length());
+        assertTrue(user.length() < 1400, "日志必须按预算截断，实际长度 " + user.length());
     }
 
     @Test

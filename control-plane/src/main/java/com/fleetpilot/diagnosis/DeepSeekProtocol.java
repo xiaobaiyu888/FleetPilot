@@ -51,9 +51,12 @@ final class DeepSeekProtocol {
     }
 
     /**
-     * @param charBudget 日志正文的字符预算；facts 部分永远保留，只截断日志
+     * @param charBudget     日志正文的字符预算；facts 部分永远保留，只截断日志
+     * @param ruleCandidates 规则引擎候选。把它们给模型看，是 PRD「模型负责归纳与排序」的落地：
+     *                       不给候选时模型容易被"错误日志多"带偏，把症状当根因。
      */
-    static String userPrompt(FactBundle bundle, CompressedLog log, int charBudget) {
+    static String userPrompt(FactBundle bundle, CompressedLog log, int charBudget,
+                             List<Hypothesis> ruleCandidates) {
         StringBuilder sb = new StringBuilder();
         sb.append("节点: ").append(bundle.nodeId()).append('\n');
 
@@ -79,6 +82,15 @@ final class DeepSeekProtocol {
         }
         if (bundle.versionDrift()) {
             sb.append("同组多数版本: ").append(bundle.peerMajorityVersion()).append('\n');
+        }
+
+        if (ruleCandidates != null && !ruleCandidates.isEmpty()) {
+            sb.append("规则引擎候选（可采纳也可反驳；反驳必须在 summary 说明理由）:\n");
+            for (Hypothesis h : ruleCandidates) {
+                sb.append("  ").append(h.rootCause().name())
+                        .append(' ').append(String.format("%.2f", h.confidence()))
+                        .append(' ').append(h.title()).append('\n');
+            }
         }
 
         sb.append("压缩日志（已脱敏）:\n");

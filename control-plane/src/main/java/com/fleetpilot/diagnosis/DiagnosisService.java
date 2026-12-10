@@ -117,6 +117,22 @@ public class DiagnosisService {
             grounded = isGrounded(result, bundle.facts());
         }
 
+        // 结论置信度低于某个不同根因的候选时，报告会显得自相矛盾（"结论 62% / 候选 90%"）。
+        // 不偷偷改结论，也不隐藏候选，而是把冲突明说出来 —— 因果方向本来就该由人拍板。
+        String summary = result.summary();
+        Hypothesis stronger = null;
+        for (Hypothesis h : result.hypotheses()) {
+            if (h.rootCause() != result.rootCause()
+                    && h.confidence() > result.confidence() + 0.1
+                    && (stronger == null || h.confidence() > stronger.confidence())) {
+                stronger = h;
+            }
+        }
+        if (stronger != null) {
+            summary = summary + "（另有更高置信度候选：" + stronger.rootCause().name()
+                    + " " + Math.round(stronger.confidence() * 100) + "%，建议人工确认因果方向）";
+        }
+
         long elapsed = System.currentTimeMillis() - started;
         String reportId = "d-" + ID_FORMAT.format(LocalDateTime.now());
 
@@ -128,7 +144,7 @@ public class DiagnosisService {
                 result.hypotheses(),
                 new DiagnosisReport.Conclusion(
                         result.hypotheses().isEmpty() ? null : result.hypotheses().get(0).id(),
-                        result.rootCause(), result.summary(), result.confidence(), grounded),
+                        result.rootCause(), summary, result.confidence(), grounded),
                 result.nextActions(),
                 new DiagnosisReport.Cost(provider.name(), result.tokensIn(), result.tokensOut(), elapsed));
 
