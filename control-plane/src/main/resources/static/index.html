@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FleetPilot 控制台</title>
+  <style>
+    :root {
+      --bg: #0f1115; --panel: #171a21; --border: #262b36;
+      --text: #e6e9ef; --muted: #8b94a7;
+      --up: #2ecc71; --degraded: #f1c40f; --down: #e74c3c; --unknown: #5d6676;
+      --accent: #4a9eff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 20px 24px;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+    }
+    h1 { font-size: 15px; font-weight: 500; margin: 0 0 16px; }
+    h2 { font-size: 14px; font-weight: 500; margin: 0 0 12px; }
+    h3 { font-size: 13px; font-weight: 500; margin: 16px 0 8px; color: var(--muted); }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+    .tab {
+      padding: 9px 16px; cursor: pointer; color: var(--muted);
+      border-bottom: 2px solid transparent; font-size: 13px;
+    }
+    .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .pane { display: none; }
+    .pane.active { display: block; }
+    button {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px;
+    }
+    button:hover { border-color: #3a4150; }
+    button.primary { border-color: var(--accent); color: var(--accent); }
+    button:disabled { opacity: .45; cursor: default; }
+    input, select {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 13px; font-family: inherit;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .stat { color: var(--muted); }
+    .stat b { color: var(--text); font-weight: 500; }
+    #grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+    .node {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; cursor: pointer;
+    }
+    .node:hover { border-color: #3a4150; }
+    .node .id { font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--unknown); flex: none; }
+    .dot.UP { background: var(--up); }
+    .dot.DEGRADED { background: var(--degraded); }
+    .dot.DOWN { background: var(--down); }
+    .node .meta { color: var(--muted); margin-top: 6px; line-height: 1.5; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; }
+    tbody tr:hover { background: #1b1f27; }
+    .tag {
+      display: inline-block; padding: 1px 7px; border-radius: 6px;
+      border: 1px solid var(--border); font-size: 11px; color: var(--muted);
+    }
+    .tag.ok { color: var(--up); border-color: #24543a; }
+    .tag.bad { color: var(--down); border-color: #5a2b28; }
+    .tag.warn { color: var(--degraded); border-color: #5a4a1e; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 8px; padding: 14px; margin-top: 16px;
+    }
+    pre {
+      margin: 0; white-space: pre-wrap; word-break: break-all; color: var(--muted);
+      font-family: ui-monospace, Consolas, monospace; font-size: 12px; max-height: 320px; overflow: auto;
+    }
+    .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+<h1>FleetPilot · 控制台</h1>
+
+<div class="tabs">
+  <div class="tab active" data-tab="nodes">节点</div>
+  <div class="tab" data-tab="tasks">编排</div>
+</div>
+
+<div class="pane active" id="pane-nodes">
+  <div class="row">
+    <span class="stat">节点 <b id="count">-</b></span>
+    <span class="stat">正常 <b id="up">-</b></span>
+    <span class="stat">异常 <b id="down">-</b></span>
+    <button id="collect" class="primary">触发采集</button>
+    <button id="refresh">刷新</button>
+    <span class="stat" id="task-line"></span>
+  </div>
+  <div id="grid"></div>
+  <div class="panel" id="node-panel" style="display:none">
+    <h2 id="node-title"></h2>
+    <div class="row" style="margin-bottom:10px">
+      <button id="diag-btn" class="primary">诊断该节点</button>
+      <span class="hint" id="diag-hint"></span>
+    </div>
+    <div id="diag-body"></div>
+    <h3>最新快照</h3>
+    <pre id="node-body"></pre>
+  </div>
+</div>
+
+<div class="pane" id="pane-tasks">
+  <div class="row">
+    <input id="f-name" placeholder="任务名（可选）" style="width:150px">
+    <select id="f-action">
+      <option value="VERSION_SET">VERSION_SET 改版本</option>
+      <option value="APP_RESTART">APP_RESTART 重启</option>
+      <option value="APP_STOP">APP_STOP 停止</option>
+    </select>
+    <input id="f-version" placeholder="目标版本" style="width:110px" value="2.0.0">
+    <input id="f-selector" placeholder="选择器" style="width:230px" value="id=NODE_07,NODE_08">
+    <input id="f-concurrency" type="number" value="3" style="width:66px" title="并发度">
+    <select id="f-policy">
+      <option value="BEST_EFFORT">BEST_EFFORT</option>
+      <option value="ABORT_ON_FAILURE">ABORT_ON_FAILURE</option>
+      <option value="RETRY">RETRY</option>
+    </select>
+    <button id="create" class="primary">创建任务</button>
+    <button id="reload">刷新列表</button>
+  </div>
+  <div class="hint">流程强制：创建 → 生成计划（dry-run）→ 批准 → 执行。未批准直接执行会被拒绝（409）。</div>
+
+  <table style="margin-top:14px">
+    <thead><tr><th>任务</th><th>动作</th><th>状态</th><th>创建时间</th><th></th></tr></thead>
+    <tbody id="task-rows"><tr><td colspan="5" class="hint">暂无任务</td></tr></tbody>
+  </table>
+
+  <div class="panel" id="task-panel" style="display:none">
+    <h2 id="task-title"></h2>
+    <div class="row" id="task-actions"></div>
+    <div id="task-body"></div>
+  </div>
+</div>
+
+<script>
+  const api = (path, options) => fetch('/api/v1' + path, options)
+    .then(r => r.json().then(body => ({ status: r.status, body })));
+
+  const post = (path, payload) => api(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {})
+  });
+
+  const esc = (s) => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const statusTag = (s) => {
+    const map = {
+      UP: 'ok', SUCCEEDED: 'ok', FINISHED: 'ok',
+      APPROVED: 'warn', PLANNED: 'warn', RUNNING: 'warn', SKIPPED: 'warn',
+      DOWN: 'bad', FAILED: 'bad', ABORTED: 'bad', REJECTED: 'bad'
+    };
+    return '<span class="tag ' + (map[s] || '') + '">' + esc(s) + '</span>';
+  };
+
+  let currentTaskId = null;
+  let pollTimer = null;
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('pane-' + tab.dataset.tab).classList.add('active');
+      if (tab.dataset.tab === 'tasks') loadTasks();
+    });
+  });
+
+  // ---------------- 节点
+
+  async function loadNodes() {
+    const { body } = await api('/nodes');
+    const items = (body.data && body.data.items) || [];
+    document.getElementById('grid').innerHTML = items.map(n => `
+      <div class="node" data-id="${n.id}">
+        <div class="id"><span class="dot ${n.status}"></span>${n.id}</div>
+        <div class="meta">${n.kind}<br>${n.groupName} / ${n.role}</div>
+      </div>`).join('');
+    document.getElementById('count').textContent = items.length;
+    document.getElementById('up').textContent = items.filter(n => n.status === 'UP').length;
+    document.getElementById('down').textContent =
+      items.filter(n => n.status === 'DOWN' || n.status === 'DEGRADED').length;
+
+    // 状态未知时给出明确提示，避免"全是灰点"被误读成全部失联
+    const unknown = items.filter(n => n.status === 'UNKNOWN').length;
+    if (items.length && unknown === items.length) {
+      document.getElementById('task-line').textContent = '状态未知，点「触发采集」获取当前状态';
+    } else if (document.getElementById('task-line').textContent.indexOf('状态未知') >= 0) {
+      document.getElementById('task-line').textContent = '';
+    }
+    document.querySelectorAll('.node').forEach(el =>
+      el.addEventListener('click', () => showSnapshot(el.dataset.id)));
+  }
+
+  let currentNodeId = null;
+
+  async function showSnapshot(id) {
+    currentNodeId = id;
+    document.getElementById('node-title').textContent = id + ' · 最新快照';
+    document.getElementById('diag-body').innerHTML = '';
+    document.getElementById('diag-hint').textContent = '';
+    const { body } = await api('/nodes/' + id + '/snapshot/latest');
+    document.getElementById('node-body').textContent =
+      body.code === 0 ? JSON.stringify(body.data, null, 2) : (body.message || '暂无快照');
+    document.getElementById('node-panel').style.display = 'block';
+  }
+
+  document.getElementById('diag-btn').addEventListener('click', async (event) => {
+    if (!currentNodeId) return;
+    const btn = event.target;
+    btn.disabled = true;
+    document.getElementById('diag-hint').textContent = '诊断中…';
+    try {
+      const { body } = await post('/diagnose', { nodeId: currentNodeId });
+      if (body.code !== 0) {
+        document.getElementById('diag-hint').textContent = '失败：' + body.message;
+        return;
+      }
+      document.getElementById('diag-hint').textContent = '';
+      renderDiagnosis(body.data);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  function renderDiagnosis(report) {
+    const c = report.conclusion || {};
+    const facts = (report.facts || []).map(f =>
+      '<tr><td>' + esc(f.id) + '</td><td class="hint">' + esc(f.kind) + '</td>' +
+      '<td>' + esc(f.value) + '</td><td class="hint">' + esc(f.source) + '</td></tr>').join('');
+    const hyps = (report.hypotheses || []).map(h =>
+      '<tr><td>' + esc(h.id) + '</td><td>' + esc(h.rootCause) + '</td>' +
+      '<td class="hint">' + esc(h.title) + '</td>' +
+      '<td>' + (h.confidence * 100).toFixed(0) + '%</td>' +
+      '<td class="hint">' + esc((h.supporting || []).join(',')) + '</td></tr>').join('');
+    const actions = (report.nextActions || []).length
+      ? (report.nextActions || []).map(a =>
+        '<tr><td>' + (a.action ? '<span class="tag ok">' + esc(a.action) + '</span>'
+          : '<span class="tag warn">需人工</span>') + '</td>' +
+        '<td class="hint">' + esc(a.reason) + '</td>' +
+        '<td>' + esc(a.risk) + '</td></tr>').join('')
+      : '<tr><td colspan="3" class="hint">该诊断不建议自动处理</td></tr>';
+
+    const banner = report.degraded
+      ? '<div class="hint" style="margin-bottom:8px">规则引擎结论（' + esc(report.degradeReason) +
+        '），未经过大模型；结论仍受证据校验约束。</div>'
+      : '';
+
+    document.getElementById('diag-body').innerHTML = banner +
+      '<h3>结论：' + esc(c.rootCause) + ' · 置信度 ' + ((c.confidence || 0) * 100).toFixed(0) + '%'
+      + (c.grounded ? ' <span class="tag ok">证据可追溯</span>'
+        : ' <span class="tag bad">证据不足</span>') + '</h3>' +
+      '<div class="hint" style="margin-bottom:10px">' + esc(c.summary) + '</div>' +
+      '<div class="hint" style="margin-bottom:10px">日志：' + esc(report.logReduction) + '</div>' +
+      '<h3>事实（facts）</h3><table><thead><tr><th>#</th><th>类型</th><th>值</th><th>来源</th></tr></thead>' +
+      '<tbody>' + facts + '</tbody></table>' +
+      '<h3>候选假设（按置信度）</h3><table><thead><tr><th>#</th><th>根因</th><th>说明</th>' +
+      '<th>置信度</th><th>证据</th></tr></thead><tbody>' + hyps + '</tbody></table>' +
+      '<h3>建议动作</h3><table><thead><tr><th>动作</th><th>理由</th><th>风险</th></tr></thead>' +
+      '<tbody>' + actions + '</tbody></table>' +
+      '<div class="row" style="margin-top:10px"><button id="to-task" class="primary">生成修复任务</button>' +
+      '<span class="hint">生成的是 DRAFT 任务，仍需计划 → 批准 → 执行</span></div>';
+
+    const btn = document.getElementById('to-task');
+    if (btn) {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        const res = await post('/diagnosis/' + report.reportId + '/to-task', { actor: 'console' });
+        btn.disabled = false;
+        if (res.body.code !== 0) {
+          alert(res.body.message);
+          return;
+        }
+        alert('已生成任务 ' + res.body.data.taskId + '（' + res.body.data.status +
+          '）\n请到「编排」标签完成 计划 → 批准 → 执行');
+      });
+    }
+  }
+
+  document.getElementById('refresh').addEventListener('click', loadNodes);
+
+  document.getElementById('collect').addEventListener('click', async (event) => {
+    const btn = event.target;
+    btn.disabled = true;
+    btn.textContent = '采集中…';
+    const { body } = await post('/collect', { timeoutMs: 3000, persist: true });
+    const t = body.data || {};
+    document.getElementById('task-line').textContent =
+      '采集 ' + t.total + ' / ok ' + t.ok + ' / failed ' + t.failed + '（' + t.elapsedMs + 'ms）';
+    btn.disabled = false;
+    btn.textContent = '触发采集';
+    loadNodes();
+  });
+
+  // ---------------- 编排
+
+  async function loadTasks() {
+    const { body } = await api('/tasks?limit=30');
+    const items = (body.data && body.data.items) || [];
+    const rows = document.getElementById('task-rows');
+    rows.innerHTML = items.length ? items.map(t => `
+      <tr>
+        <td>${esc(t.name)}<br><span class="hint">${esc(t.id)}</span></td>
+        <td>${esc(t.action)}</td>
+        <td>${statusTag(t.status)}</td>
+        <td class="hint">${esc((t.createdAt || '').slice(11, 19))}</td>
+        <td><button data-open="${t.id}">查看</button></td>
+      </tr>`).join('') : '<tr><td colspan="5" class="hint">暂无任务</td></tr>';
+    rows.querySelectorAll('[data-open]').forEach(b =>
+      b.addEventListener('click', () => openTask(b.dataset.open)));
+  }
+
+  document.getElementById('reload').addEventListener('click', loadTasks);
+
+  document.getElementById('create').addEventListener('click', async () => {
+    const action = document.getElementById('f-action').value;
+    const payload = {
+      name: document.getElementById('f-name').value || null,
+      action,
+      params: action === 'VERSION_SET'
+        ? { version: document.getElementById('f-version').value } : {},
+      targetSelector: document.getElementById('f-selector').value,
+      concurrency: parseInt(document.getElementById('f-concurrency').value, 10) || 3,
+      failurePolicy: document.getElementById('f-policy').value,
+      createdBy: 'console'
+    };
+    const { body } = await post('/tasks', payload);
+    if (body.code !== 0) { alert(body.message); return; }
+    await loadTasks();
+    openTask(body.data.id);
+  });
+
+  async function openTask(id) {
+    currentTaskId = id;
+    const { body } = await api('/tasks/' + id);
+    if (body.code !== 0) { alert(body.message); return; }
+    renderTask(body.data);
+    if (body.data.task.status === 'RUNNING') {
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(() => openTask(id), 3000);
+    }
+  }
+
+  function targetVersionOf(task) {
+    try {
+      return JSON.parse(task.paramsJson || '{}').version || null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function renderTask(data) {
+    const task = data.task;
+    document.getElementById('task-title').textContent = task.name + '  ·  ' + task.id;
+    document.getElementById('task-panel').style.display = 'block';
+
+    const counts = data.counts || {};
+    const buttons = [];
+    if (task.status === 'DRAFT' || task.status === 'PLANNED') {
+      buttons.push('<button data-act="plan" class="primary">生成计划</button>');
+    }
+    if (task.status === 'PLANNED') {
+      buttons.push('<button data-act="approve">批准（张三）</button>');
+      buttons.push('<button data-act="reject">驳回</button>');
+    }
+    if (task.status === 'APPROVED' || task.status === 'FINISHED' || task.status === 'ABORTED') {
+      buttons.push('<button data-act="execute" class="primary">' +
+        (task.status === 'APPROVED' ? '执行' : '续跑未完成') + '</button>');
+    }
+    if ((counts.FAILED || 0) > 0) {
+      buttons.push('<button data-act="retry">重跑失败节点</button>');
+    }
+    if (task.status === 'FINISHED' || task.status === 'ABORTED') {
+      buttons.push('<button data-act="diff">变更对比</button>');
+      buttons.push('<button data-act="rollback">生成回滚任务</button>');
+      buttons.push('<button data-act="audit">审计时间线</button>');
+    }
+
+    const actions = document.getElementById('task-actions');
+    actions.innerHTML = statusTag(task.status) +
+      ' <span class="hint">并发 ' + task.concurrency + ' · ' + esc(task.failurePolicy) +
+      (task.targetSelector ? ' · ' + esc(task.targetSelector) : '') + '</span> ' +
+      buttons.join(' ');
+    actions.querySelectorAll('[data-act]').forEach(b =>
+      b.addEventListener('click', () => handle(b.dataset.act)));
+
+    document.getElementById('task-body').innerHTML =
+      renderExecutions(data.executions || [], targetVersionOf(task));
+  }
+
+  function renderExecutions(executions, targetVersion) {
+    if (!executions.length) {
+      return '<div class="hint">尚无执行记录，先点「生成计划」。</div>';
+    }
+    const rows = executions.map(e => {
+      const before = parseSafe(e.beforeJson);
+      const after = parseSafe(e.afterJson);
+      const ver = (before && before.version ? before.version : '-') + ' → ' +
+        (after && after.version ? after.version : '-');
+      const matched = e.status === 'SUCCEEDED' &&
+        (!targetVersion || (after && after.version === targetVersion));
+      return '<tr>' +
+        '<td>' + esc(e.nodeId) + '</td>' +
+        '<td>' + statusTag(e.status) + '</td>' +
+        '<td class="hint">attempt ' + e.attempt + '</td>' +
+        '<td class="hint">' + esc(ver) + '</td>' +
+        '<td>' + (matched ? '<span class="tag ok">达成</span>' : '') + '</td>' +
+        '<td class="hint">' + esc(e.message || '') + '</td>' +
+        '</tr>';
+    }).join('');
+    return '<table><thead><tr><th>节点</th><th>状态</th><th>次数</th>' +
+      '<th>版本</th><th>目标</th><th>说明</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function parseSafe(json) {
+    try { return json ? JSON.parse(json) : null; } catch (err) { return null; }
+  }
+
+  async function handle(act) {
+    if (!currentTaskId) return;
+    if (act === 'plan') {
+      const { body } = await post('/tasks/' + currentTaskId + '/plan');
+      if (body.code !== 0) { alert(body.message); return; }
+      showPlan(body.data);
+    } else if (act === 'approve') {
+      const { body } = await post('/tasks/' + currentTaskId + '/approve', { approvedBy: '张三' });
+      if (body.code !== 0) { alert(body.message); return; }
+    } else if (act === 'reject') {
+      const { body } = await post('/tasks/' + currentTaskId + '/reject',
+        { actor: '张三', reason: '控制台驳回' });
+      if (body.code !== 0) { alert(body.message); return; }
+    } else if (act === 'execute') {
+      const { body } = await post('/tasks/' + currentTaskId + '/execute', { actor: '张三' });
+      if (body.code !== 0) { alert(body.message); return; }
+    } else if (act === 'retry') {
+      const { body } = await post('/tasks/' + currentTaskId + '/retry-failed', { actor: '张三' });
+      if (body.code !== 0) { alert(body.message); return; }
+      alert('已生成重跑任务：' + body.data.taskId + '\n选择器：' + body.data.selector +
+        '\n请对新任务重新执行 计划 → 批准 → 执行');
+      await loadTasks();
+      openTask(body.data.taskId);
+      return;
+    } else if (act === 'diff') {
+      const { body } = await api('/tasks/' + currentTaskId + '/diff');
+      if (body.code !== 0) { alert(body.message); return; }
+      showDiff(body.data);
+      return;
+    } else if (act === 'rollback') {
+      const { body } = await post('/tasks/' + currentTaskId + '/rollback', { actor: '张三' });
+      if (body.code !== 0) { alert(body.message); return; }
+      alert('已生成回滚任务：\n' + JSON.stringify(body.data, null, 2));
+      await loadTasks();
+      return;
+    } else if (act === 'audit') {
+      const { body } = await api('/tasks/' + currentTaskId + '/audit');
+      const items = (body.data && body.data.items) || [];
+      alert(items.map(a => (a.createdAt || '').slice(11, 19) + '  ' + a.event + '  ' +
+        (a.actor || '') + '  ' + (a.detail || '')).join('\n'));
+      return;
+    }
+    await loadTasks();
+    openTask(currentTaskId);
+  }
+
+  function showPlan(plan) {
+    const rows = (plan.items || []).map(i => {
+      const state = i.currentState || {};
+      const flag = i.blocked
+        ? '<span class="tag bad">blocked</span> ' + esc(i.blockReason)
+        : '<span class="tag ok">可执行</span>';
+      return '<tr>' +
+        '<td>' + esc(i.nodeId) + '</td>' +
+        '<td class="hint">' + esc(state.health || '-') + ' / v' + esc(state.version || '-') + '</td>' +
+        '<td>' + flag + '</td>' +
+        '<td class="hint">' + esc(i.willDo) + '</td>' +
+        '<td class="hint">' + esc(i.riskLevel) + '</td>' +
+        '<td class="hint">' + esc(i.rollback) + '</td>' +
+        '</tr>';
+    }).join('');
+    const warn = (plan.warnings || [])
+      .map(w => '<div class="hint">! ' + esc(w) + '</div>').join('');
+    document.getElementById('task-body').innerHTML =
+      '<h3>计划 ' + esc(plan.planId) + ' · 风险 ' + esc(plan.riskLevel) +
+      ' · 预计 ' + Math.round(plan.estimatedDurationMs / 1000) + ' 秒</h3>' + warn +
+      '<table><thead><tr><th>节点</th><th>当前</th><th>可执行</th><th>将做什么</th>' +
+      '<th>风险</th><th>回滚方式</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function showDiff(diff) {
+    const s = diff.summary || {};
+    const rows = (diff.rows || []).map(r => '<tr>' +
+      '<td>' + esc(r.nodeId) + '</td>' +
+      '<td>' + statusTag(r.status) + '</td>' +
+      '<td class="hint">' + esc(r.beforeVersion || '-') + ' → ' + esc(r.afterVersion || '-') + '</td>' +
+      '<td class="hint">' + esc(r.beforeHealth || '-') + ' → ' + esc(r.afterHealth || '-') + '</td>' +
+      '<td>' + (r.matched ? '<span class="tag ok">达成</span>' : '<span class="tag bad">未达成</span>') + '</td>' +
+      '<td class="hint">' + esc(r.note || '') + '</td>' +
+      '</tr>').join('');
+    document.getElementById('task-body').innerHTML =
+      '<h3>变更对比：成功 ' + s.succeeded + ' · 达成 ' + s.matched +
+      ' · 未达成 ' + s.mismatched + ' · 失败 ' + s.failed + ' · 跳过 ' + s.skipped + '</h3>' +
+      '<table><thead><tr><th>节点</th><th>状态</th><th>版本</th><th>健康</th>' +
+      '<th>结果</th><th>说明</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  loadNodes();
+</script>
+</body>
+</html>

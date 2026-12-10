@@ -1,0 +1,30 @@
+# 容器内运行时的配置覆盖（SPRING_PROFILES_ACTIVE=docker）
+#
+# 关键差异：控制面跑在 compose 网络里之后，
+#   - 节点主机名是容器名（node-01），SSH 端口是容器内 22，不是宿主机映射的 22001
+#   - 模拟器地址是 http://node-sim:18080
+#   - SQLite 落在挂载卷 /data 上，容器重建不丢历史快照
+
+spring:
+  datasource:
+    url: jdbc:sqlite:/data/fleetpilot.db
+
+fleet:
+  nodes:
+    # 注意：app-port 是「节点视角」的应用端口，也就是容器内部端口。
+    # 容器内应用统一监听 8081；8082-8086 只是宿主机映射端口，SSH 进容器后 curl 它无效。
+    containers:
+      - { index: 1, host: node-01, ssh-port: 22, app-port: 8081 }
+      - { index: 2, host: node-02, ssh-port: 22, app-port: 8081 }
+      - { index: 3, host: node-03, ssh-port: 22, app-port: 8081 }
+      - { index: 4, host: node-04, ssh-port: 22, app-port: 8081 }
+      - { index: 5, host: node-05, ssh-port: 22, app-port: 8081 }
+      - { index: 6, host: node-06, ssh-port: 22, app-port: 8081 }
+    simulated:
+      count: 44
+      start-index: 7
+      base-url: http://node-sim:18080
+
+logging:
+  level:
+    com.fleetpilot: INFO

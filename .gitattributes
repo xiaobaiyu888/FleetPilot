@@ -1,0 +1,16 @@
+# 统一用 LF。Windows 上 autocrlf 会把 .sh 变成 CRLF，
+# 进镜像后报 "/bin/sh^M: bad interpreter"，容器直接起不来。
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.jar binary
+*.gz binary

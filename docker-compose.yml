@@ -1,0 +1,145 @@
+# FleetPilot M1 仿真集群
+# 6 个真实容器节点（NODE_01-06，验证 SSH 真实链路）
+# + 1 个模拟器进程承载 44 个虚拟节点（NODE_07-50，验证规模）
+# 合计 50 节点，内存上限约 450MB，适配 2 核 / 1.75GB 主机。
+
+name: fleetpilot
+
+x-app-node: &app-node
+  image: fleetpilot/app-node:0.1.0
+  build:
+    context: ./node
+  mem_limit: 48m
+  cpus: 0.10
+  restart: unless-stopped
+  networks:
+    - fleet-net
+
+services:
+
+  node-sim:
+    image: fleetpilot/node-sim:0.1.0
+    build:
+      context: ./sim
+    container_name: node-sim
+    hostname: node-sim
+    environment:
+      SIM_NODE_COUNT: "${FLEET_SIM_NODES:-44}"
+      SIM_START_INDEX: "7"
+      SIM_PORT: "18080"
+    ports:
+      - "18080:18080"
+    mem_limit: 160m
+    cpus: 0.60
+    restart: unless-stopped
+    networks:
+      - fleet-net
+
+  # 控制面：连仿真集群做采集与查询，暴露 8080
+  # 镜像里只有 JRE + 已构建的 jar，避免在 2 核机上跑 Maven
+  control-plane:
+    image: fleetpilot/control-plane:0.1.0
+    build:
+      context: ./control-plane
+    container_name: control-plane
+    hostname: control-plane
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      # DeepSeek key 从宿主机环境或同目录 .env 传入；空值时诊断自动降级到规则引擎
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      FLEET_DIAG_PROVIDER: ${FLEET_DIAG_PROVIDER:-auto}
+    ports:
+      - "8080:8080"
+    volumes:
+      - plane-data:/data
+    mem_limit: 400m
+    cpus: 0.50
+    depends_on:
+      - node-sim
+      - node-01
+      - node-02
+      - node-03
+      - node-04
+      - node-05
+      - node-06
+    restart: unless-stopped
+    networks:
+      - fleet-net
+
+  node-01:
+    <<: *app-node
+    container_name: node-01
+    hostname: node-01
+    environment:
+      SIM_NODE_NAME: node-01
+      SIM_PROFILE: "${NODE01_PROFILE:-HEALTHY}"
+    ports:
+      - "22001:22"
+      - "8081:8081"
+
+  node-02:
+    <<: *app-node
+    container_name: node-02
+    hostname: node-02
+    environment:
+      SIM_NODE_NAME: node-02
+      SIM_PROFILE: "${NODE02_PROFILE:-HEALTHY}"
+    ports:
+      - "22002:22"
+      - "8082:8081"
+
+  node-03:
+    <<: *app-node
+    container_name: node-03
+    hostname: node-03
+    environment:
+      SIM_NODE_NAME: node-03
+      SIM_PROFILE: "${NODE03_PROFILE:-SLOW_APP}"
+    ports:
+      - "22003:22"
+      - "8083:8081"
+
+  node-04:
+    <<: *app-node
+    container_name: node-04
+    hostname: node-04
+    environment:
+      SIM_NODE_NAME: node-04
+      SIM_PROFILE: "${NODE04_PROFILE:-PORT_DEAD}"
+    ports:
+      - "22004:22"
+      - "8084:8081"
+
+  node-05:
+    <<: *app-node
+    container_name: node-05
+    hostname: node-05
+    environment:
+      SIM_NODE_NAME: node-05
+      SIM_PROFILE: "${NODE05_PROFILE:-LOG_STORM}"
+    ports:
+      - "22005:22"
+      - "8085:8081"
+
+  node-06:
+    <<: *app-node
+    container_name: node-06
+    hostname: node-06
+    environment:
+      SIM_NODE_NAME: node-06
+      SIM_PROFILE: "${NODE06_PROFILE:-HEALTHY}"
+    ports:
+      - "22006:22"
+      - "8086:8081"
+
+networks:
+  fleet-net:
+    name: fleet-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  plane-data:

@@ -1,0 +1,70 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: fleetpilot-control-plane
+  datasource:
+    url: jdbc:sqlite:./data/fleetpilot.db
+    driver-class-name: org.sqlite.JDBC
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+  jackson:
+    default-property-inclusion: non_null
+
+logging:
+  level:
+    root: INFO
+    com.fleetpilot: DEBUG
+
+fleet:
+  collect:
+    # 并发槽位：同时执行采集的节点数上限（PRD FP-B-02 的 M1 预演）
+    concurrency: 8
+    # 单节点采集超时，超时即标记 unreachable，不阻塞其他节点
+    node-timeout-ms: 3000
+    # 定时轮询间隔；poll-enabled=false 时只支持手动触发
+    poll-interval-ms: 30000
+    poll-enabled: false
+
+  ssh:
+    user: fleet
+    # SIM-ONLY：仅用于仿真容器，真实环境必须改为密钥认证
+    password: fleet-sim
+    connect-timeout-ms: 3000
+
+  nodes:
+    # 6 个真实容器节点：走 SSH 采集，验证真实远程链路
+    # app-port 是「节点视角」端口（容器内），不是宿主机映射端口；
+    # 容器内应用统一监听 8081，宿主机的 8082-8086 只在 smoke 检查时使用。
+    containers:
+      - { index: 1, host: node-01, ssh-port: 22001, app-port: 8081 }
+      - { index: 2, host: node-02, ssh-port: 22002, app-port: 8081 }
+      - { index: 3, host: node-03, ssh-port: 22003, app-port: 8081 }
+      - { index: 4, host: node-04, ssh-port: 22004, app-port: 8081 }
+      - { index: 5, host: node-05, ssh-port: 22005, app-port: 8081 }
+      - { index: 6, host: node-06, ssh-port: 22006, app-port: 8081 }
+    # 44 个模拟节点：走 node-sim 的 Agent 接口，验证规模
+    # 用 127.0.0.1 而非 localhost：避免解析到 IPv6 ::1（Docker 端口发布通常只有 IPv4）
+    simulated:
+      count: 44
+      start-index: 7
+      base-url: http://127.0.0.1:18080
+
+  # M3 诊断
+  diagnosis:
+    # auto：有 key 走模型、没 key 用规则；rule：强制规则；deepseek：强制模型
+    provider: ${FLEET_DIAG_PROVIDER:auto}
+    # 只在服务器 .env 里填；不要写进仓库，也不要贴到聊天里
+    api-key: ${DEEPSEEK_API_KEY:}
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com/v1/chat/completions}
+    model: ${DEEPSEEK_MODEL:deepseek-flash}
+    # 日志最多保留多少种模板（成本控制的第一道闸门）
+    max-log-templates: 10
+    # 单次诊断 token 上限，超限熔断
+    token-budget: 3000
+    timeout-ms: 20000
+    # 诊断时回看多久内的变更
+    change-window-minutes: 120
