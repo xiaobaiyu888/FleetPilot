@@ -1,5 +1,8 @@
 # FleetPilot
 
+[![ci](https://github.com/xiaobaiyu888/FleetPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/xiaobaiyu888/FleetPilot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 多主机运维编排与 AI 诊断平台。面向 20 个以上 Java 应用节点的团队，把「批量发布、批量巡检、故障定位」从一堆手工脚本收敛成可审计、可回滚、可对话的系统。
 
 > **当前进度：M1 / M2 / M3 全部完成（规则引擎版），云端实测通过**
