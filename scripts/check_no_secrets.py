@@ -76,7 +76,13 @@ PORT_PATTERNS = (
 )
 
 PRIVATE_KEY_RE = re.compile(r"BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY")
-SECRET_RE = re.compile(r"(?i)(password|passwd|secret|token|api[_-]?key)\s*[:=]\s*[\"']?([^\s\"',}]+)")
+# 三条约束都是为了压掉代码里的误报，同时不放过真实凭据：
+#   1. 前置 \b：否则 JS 的 csrfToken = ... 会被当成 "Token = ..."
+#   2. 排除 XSRF-TOKEN：cookie 名不是凭据
+#   3. 值只接受凭据字符（字母数字与常见符号），避免把 `));` 这类代码当值
+SECRET_RE = re.compile(
+    r"(?i)(?<!XSRF-)\b(password|passwd|secret|token|api[_-]?key)\s*[:=]\s*[\"']?"
+    r"([A-Za-z0-9_$/{!@#%^&*.\-]+)")
 SIM_SAMPLE_FILE_RE = re.compile(r"\bSIM-SAMPLE-FILE\b")
 VERSION_LINE_RE = re.compile(r"(?i)version|artifactId|groupId|<parent>|pom\.xml|maven|junit|alpine|image:")
 

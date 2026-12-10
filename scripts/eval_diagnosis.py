@@ -45,9 +45,9 @@ FLEET_PASS = os.environ.get("FLEET_PASS", "")
 def _headers():
     headers = {"Content-Type": "application/json"}
     if FLEET_USER:
-        token = base64.b64encode(
+        encoded = base64.b64encode(
             ("%s:%s" % (FLEET_USER, FLEET_PASS)).encode("utf-8")).decode("ascii")
-        headers["Authorization"] = "Basic " + token
+        headers["Authorization"] = "Basic " + encoded
     return headers
 
 _ENC = (sys.stdout.encoding or "").lower()

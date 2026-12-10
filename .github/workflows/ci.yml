@@ -1,3 +1,5 @@
+# SIM-SAMPLE-FILE: 流水线里的 ci / ci-demo-password 是仅用于 CI 起栈自测的演示账号，
+# 不是任何环境的真实凭据。合规自检据此跳过凭据字面量检查（IP 与黑名单仍严格检查）。
 name: ci
 
 on:

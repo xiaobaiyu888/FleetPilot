@@ -20,17 +20,17 @@ class LoginAttemptServiceTest {
         LoginAttemptService service = new LoginAttemptService();
 
         for (int i = 1; i <= 4; i++) {
-            service.loginFailed("1.2.3.4");
-            assertFalse(service.isBlocked("1.2.3.4"), "第 " + i + " 次失败不应锁定");
+            service.loginFailed("192.0.2.20");
+            assertFalse(service.isBlocked("192.0.2.20"), "第 " + i + " 次失败不应锁定");
         }
 
-        service.loginFailed("1.2.3.4");
-        assertTrue(service.isBlocked("1.2.3.4"), "第 5 次失败必须锁定");
-        assertEquals(5, service.failureCount("1.2.3.4"));
+        service.loginFailed("192.0.2.20");
+        assertTrue(service.isBlocked("192.0.2.20"), "第 5 次失败必须锁定");
+        assertEquals(5, service.failureCount("192.0.2.20"));
 
-        service.loginSucceeded("1.2.3.4");
-        assertFalse(service.isBlocked("1.2.3.4"));
-        assertEquals(0, service.failureCount("1.2.3.4"));
+        service.loginSucceeded("192.0.2.20");
+        assertFalse(service.isBlocked("192.0.2.20"));
+        assertEquals(0, service.failureCount("192.0.2.20"));
     }
 
     @Test
@@ -38,12 +38,13 @@ class LoginAttemptServiceTest {
     void isolatesByIp() {
         LoginAttemptService service = new LoginAttemptService();
 
+        // 用 RFC 5737 文档专用网段，避免测试里出现任何看起来像真实内网的地址
         for (int i = 0; i < 5; i++) {
-            service.loginFailed("10.0.0.1");
+            service.loginFailed("192.0.2.10");
         }
 
-        assertTrue(service.isBlocked("10.0.0.1"));
-        assertFalse(service.isBlocked("10.0.0.2"), "不同 IP 不能互相牵连");
-        assertEquals(0, service.failureCount("10.0.0.2"));
+        assertTrue(service.isBlocked("192.0.2.10"));
+        assertFalse(service.isBlocked("192.0.2.11"), "不同 IP 不能互相牵连");
+        assertEquals(0, service.failureCount("192.0.2.11"));
     }
 }
