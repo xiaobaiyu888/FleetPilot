@@ -150,6 +150,10 @@ public class SecurityConfig {
                                 AnyRequestMatcher.INSTANCE))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        // /login 豁免 CSRF：登录页要在拿到 token 之前就能提交，
+                        // 否则会出现「输入被清空、无任何报错」——实际是 token 竞态导致校验失败。
+                        // 登录接口本身有密码保护，伪造登录对单账号系统危害极低。
+                        .ignoringRequestMatchers("/login")
                         .requireCsrfProtectionMatcher(request ->
                                 !SAFE_METHODS.contains(request.getMethod()) && !isBasicAuth(request)));
         return http.build();

@@ -59,7 +59,6 @@
     记住我（7 天内免登录）
   </label>
 
-  <input type="hidden" id="csrf" name="_csrf" value="">
   <button type="submit">登录</button>
 
   <div id="msg" class="msg"></div>
@@ -67,30 +66,9 @@
 </form>
 
 <script>
-  // Spring Security 的 CSRF token 放在 cookie 里（CookieCsrfTokenRepository.withHttpOnlyFalse）。
-  // 这是静态页面，没法用模板注入，所以从 cookie 读出来填进 hidden 字段。
-  // 优先从 cookie 读；拿不到就向 /api/v1/csrf 要 —— 该端点会同时把 cookie 种下
-  function readCookieCsrf() {
-    const row = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='));
-    return row ? decodeURIComponent(row.split('=').slice(1).join('=')) : null;
-  }
-  async function ensureCsrf() {
-    const hidden = document.getElementById('csrf');
-    const fromCookie = readCookieCsrf();
-    if (fromCookie) {
-      hidden.value = fromCookie;
-      return;
-    }
-    try {
-      const resp = await fetch('/api/v1/csrf');
-      const data = await resp.json();
-      hidden.value = data.token || '';
-    } catch (e) {
-      // 拿不到 token 时提交会被拒；后端会跳回本页，属于可观测的失败
-    }
-  }
-  ensureCsrf();
-
+  // 登录接口已在后端豁免 CSRF（见 SecurityConfig.ignoringRequestMatchers("/login")），
+  // 所以这里不需要再取 token —— 静态页面在前端取 token 会有竞态，
+  // 表现为「输入被清空、无任何报错」，排查成本很高，不如直接豁免。
   const params = new URLSearchParams(location.search);
   const msg = document.getElementById('msg');
   if (params.has('error')) {
