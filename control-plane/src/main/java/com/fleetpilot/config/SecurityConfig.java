@@ -105,7 +105,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http,
+                                           UserDetailsService userDetailsService,
+                                           FleetProperties props) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/health", "/api/v1/csrf",
@@ -126,6 +128,12 @@ public class SecurityConfig {
                 // 脚本收到 302 + 登录页 HTML，误以为是接口不存在。
                 .httpBasic(basic -> basic
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                // 记住我：勾选后 7 天免登录。签名密钥必须固定，
+                // 否则每次重启上一次发的 cookie 都会失效，用户又得重登。
+                .rememberMe(remember -> remember
+                        .key(rememberKey(props))
+                        .tokenValiditySeconds(7 * 24 * 3600)
+                        .userDetailsService(userDetailsService))
                 // 按 Accept 分流：浏览器跳登录页，脚本拿 401
                 // （同时启用 formLogin 与 httpBasic 时，默认入口会统一返回 401，浏览器就打不开控制台）
                 .exceptionHandling(ex -> ex
@@ -164,6 +172,18 @@ public class SecurityConfig {
             return request.getRemoteAddr();
         }
         return "unknown";
+    }
+
+    /**
+     * 「记住我」的签名密钥。默认值只为本地/演示可用，
+     * 生产应通过 `FLEET_REMEMBER_KEY` 注入一个随机长串。
+     */
+    private static String rememberKey(FleetProperties props) {
+        FleetProperties.Security cfg = props.security();
+        String configured = cfg == null ? null : cfg.rememberKey();
+        return configured == null || configured.isBlank()
+                ? "fleetpilot-demo-remember-key-please-change"
+                : configured;
     }
 
     private static String randomPassword() {

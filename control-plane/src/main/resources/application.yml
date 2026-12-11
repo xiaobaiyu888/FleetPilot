@@ -58,6 +58,8 @@ fleet:
     admin-user: ${FLEET_ADMIN_USER:admin}
     # 留空会在启动时生成一次性随机密码并打印；docker 部署必须通过 .env 配置
     admin-password: ${FLEET_ADMIN_PASSWORD:}
+    # 「记住我」的签名密钥；留空用内置演示值，生产务必改成随机长串
+    remember-key: ${FLEET_REMEMBER_KEY:}
 
   # M3 诊断
   diagnosis:

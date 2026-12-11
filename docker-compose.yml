@@ -52,6 +52,7 @@ services:
       # 控制台账号（M4）：留空会生成一次性随机密码，生产必须显式配置
       FLEET_ADMIN_USER: ${FLEET_ADMIN_USER:-admin}
       FLEET_ADMIN_PASSWORD: ${FLEET_ADMIN_PASSWORD:-}
+      FLEET_REMEMBER_KEY: ${FLEET_REMEMBER_KEY:-}
     ports:
       - "8080:8080"
     volumes:

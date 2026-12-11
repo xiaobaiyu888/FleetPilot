@@ -162,13 +162,16 @@ ssh -i <私钥> -L 8080:127.0.0.1:8080 root@<主机>
 | 浏览器 | 表单登录 + session；CSRF 用 cookie token，写请求带 `X-XSRF-TOKEN` |
 | 脚本 | HTTP Basic；带 `Authorization: Basic` 的请求跳过 CSRF（浏览器不会自动附带 Basic 头，无 CSRF 面） |
 | 防爆破 | 同一 IP 连续 5 次失败锁 5 分钟（内存实现，单实例） |
+| 记住我 | 勾选后 7 天免登录；签名密钥 `FLEET_REMEMBER_KEY` 必须固定，否则重启后全部重登 |
 | 未登录 | 浏览器（`Accept: text/html`）302 到 `/login.html`；脚本返回 401 |
 
-查看部署机上的密码：
+账号密码由部署方在 `.env` 设置，仓库内不提供默认口令：
 
 ```sh
-ssh <主机> 'grep FLEET_ADMIN_PASSWORD /root/fleetpilot/.env'
+ssh <主机> 'grep -E "FLEET_ADMIN_(USER|PASSWORD)" /root/fleetpilot/.env'
 ```
+
+首次登录后勾选「记住我」，之后 7 天内打开控制台无需再输入。
 
 **公网 demo 的边界**：当前是 HTTP、没有 TLS，限流是单实例内存实现。只用于演示，不要放真实数据；
 要长期公网运行，建议在前面加一层 Caddy/Nginx 做 TLS 与全局限流。

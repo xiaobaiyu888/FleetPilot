@@ -16,8 +16,10 @@ public record FleetProperties(Collect collect, Ssh ssh, Nodes nodes, Diagnosis d
      *
      * @param adminUser     管理员用户名
      * @param adminPassword 明文密码，启动时用 BCrypt 编码进内存；**只从环境变量注入，不入库**
+     * @param rememberKey   「记住我」的签名密钥。必须固定：每次启动随机生成会导致
+     *                      上次发的 cookie 全部失效，等于每次都要重登。
      */
-    public record Security(String adminUser, String adminPassword) {
+    public record Security(String adminUser, String adminPassword, String rememberKey) {
     }
 
     public record Collect(int concurrency, long nodeTimeoutMs, long pollIntervalMs, boolean pollEnabled) {
